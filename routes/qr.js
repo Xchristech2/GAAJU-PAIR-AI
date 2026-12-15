@@ -8,13 +8,7 @@ const path = require('path');
 const fs = require('fs');
 let router = express.Router();
 const pino = require("pino");
-const {
-    default: EliteProTechConnect,
-    useMultiFileAuthState,
-    Browsers,
-    delay,
-    fetchLatestBaileysVersion
-} = require("@whiskeysockets/baileys");
+const getPlogme = require('../plogme');
 
 const sessionDir = path.join(__dirname, "session");
 
@@ -32,6 +26,13 @@ router.get('/', async (req, res) => {
     }
 
     async function EliteProTech_QR_CODE() {
+        const {
+            default: EliteProTechConnect,
+            useMultiFileAuthState,
+            Browsers,
+            delay,
+            fetchLatestBaileysVersion
+        } = await getPlogme();
         const { version } = await fetchLatestBaileysVersion();
         console.log(version);
         const { state, saveCreds } = await useMultiFileAuthState(path.join(sessionDir, id));
