@@ -17,6 +17,7 @@ router.get('/', async (req, res) => {
     let num = req.query.number;
     let responseSent = false;
     let sessionCleanedUp = false;
+    let stopReconnect = false;
     
     async function cleanUpSession() {
         if (!sessionCleanedUp) {
@@ -181,7 +182,7 @@ Sess = await EliteProTech.sendMessage(ownJid, {
                         await cleanUpSession();
                     }
                     
-                } else if (connection === "close" && lastDisconnect && lastDisconnect.error && lastDisconnect.error.output.statusCode != 401) {
+                } else if (!stopReconnect && connection === "close" && lastDisconnect && lastDisconnect.error && lastDisconnect.error.output.statusCode != 401) {
                     console.log("Reconnecting...");
                     await delay(5000);
                     EliteProTech_PAIR_CODE();
@@ -190,6 +191,19 @@ Sess = await EliteProTech.sendMessage(ownJid, {
             
         } catch (err) {
             console.error("Main error:", err);
+            const isRateLimited = err?.data === 429 || err?.message === "rate-overlimit" || err?.output?.payload?.message === "rate-overlimit";
+            if (isRateLimited) {
+                stopReconnect = true;
+                if (!responseSent && !res.headersSent) {
+                    res.status(429).json({
+                        code: "RATE_LIMITED",
+                        message: "WhatsApp temporarily rate-limited pairing for this number. Wait before trying again."
+                    });
+                    responseSent = true;
+                }
+                await cleanUpSession();
+                return;
+            }
             if (!responseSent && !res.headersSent) {
                 res.status(500).json({ code: "Service is Currently Unavailable" });
                 responseSent = true;

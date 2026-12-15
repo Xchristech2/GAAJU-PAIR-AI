@@ -499,7 +499,9 @@
                 resultDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 
             } catch (error) {
-                pairCodeDiv.textContent = "SERVICE ERROR";
+                pairCodeDiv.textContent = error.response?.status === 429
+                    ? "WAIT BEFORE RETRYING"
+                    : "SERVICE ERROR";
                 resultDiv.style.display = 'block';
                 console.error("Error:", error);
             } finally {
