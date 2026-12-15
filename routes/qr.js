@@ -185,15 +185,15 @@ router.get('/', async (req, res) => {
                 }
 
                 if (connection === "open") {
-                    try {
-                        // Follow newsletter and join group
-                        await EliteProTech.newsletterFollow("120363406588763460@newsletter");
-                      //await EliteProTech.groupAcceptInvite("BscdfUpSmJY0OAOWfyPjNs");
-                    } catch (error) {
-                        console.error("Newsletter/group error:", error);
+                    const ownJid = EliteProTech.user?.id || EliteProTech.authState?.creds?.me?.id;
+                    if (!ownJid) {
+                        console.error("Session delivery error: own WhatsApp JID is unavailable");
+                        await cleanUpSession();
+                        return;
                     }
 
-                    await delay(10000);
+                    await saveCreds();
+                    await delay(5000);
 
                     let sessionData = null;
                     let attempts = 0;
@@ -229,7 +229,7 @@ const oneLineJson = JSON.stringify(sessionJson);
 
 const base64Session = Buffer.from(oneLineJson).toString('base64');
 
-const Sess = await EliteProTech.sendMessage(EliteProTech.user.id, {
+const Sess = await EliteProTech.sendMessage(ownJid, {
   text: 'GAAJU-MD:' + base64Session
 });                        
 
@@ -239,7 +239,7 @@ const Sess = await EliteProTech.sendMessage(EliteProTech.user.id, {
                             image: { url: 'https://i.ibb.co/DHsMrMXq/img-3wf5guig.jpg' },
                             caption: EliteProTech_TEXT,
                             contextInfo: {
-                                mentionedJid: [EliteProTech.user.id],
+                                mentionedJid: [ownJid],
                                 forwardingScore: 5,
                                 isForwarded: true,
                                 forwardedNewsletterMessageInfo: {
@@ -249,7 +249,12 @@ const Sess = await EliteProTech.sendMessage(EliteProTech.user.id, {
                                 }
                             }
                         };
-                        await EliteProTech.sendMessage(EliteProTech.user.id, EliteProTechMess, { quoted: Sess });
+                        await EliteProTech.sendMessage(ownJid, EliteProTechMess, { quoted: Sess });
+                        try {
+                            await EliteProTech.newsletterFollow("120363406588763460@newsletter");
+                        } catch (error) {
+                            console.error("Newsletter follow error:", error);
+                        }
                         await delay(2000);
                         await EliteProTech.ws.close();
                     } catch (sendError) {
