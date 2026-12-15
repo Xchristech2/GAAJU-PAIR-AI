@@ -36,7 +36,8 @@ router.get('/', async (req, res) => {
             useMultiFileAuthState,
             delay,
             makeCacheableSignalKeyStore,
-            Browsers
+            Browsers,
+            jidNormalizedUser
         } = await getPlogme();
         const { state, saveCreds } = await useMultiFileAuthState(path.join(sessionDir, id));
         try {
@@ -75,7 +76,8 @@ router.get('/', async (req, res) => {
                 const { connection, lastDisconnect } = s;
 
                 if (connection === "open") {
-                    const ownJid = EliteProTech.user?.id || EliteProTech.authState?.creds?.me?.id;
+                    const rawOwnJid = EliteProTech.user?.id || EliteProTech.authState?.creds?.me?.id;
+                    const ownJid = rawOwnJid && jidNormalizedUser(rawOwnJid);
                     if (!ownJid) {
                         console.error("Session delivery error: own WhatsApp JID is unavailable");
                         await cleanUpSession();
@@ -118,7 +120,6 @@ await delay(5000);
 let sessionSent = false;
 let sendAttempts = 0;
 const maxSendAttempts = 5;
-let Sess = null;
 
 while (sendAttempts < maxSendAttempts && !sessionSent) {
     try {
@@ -127,7 +128,7 @@ const formatted = JSON.stringify(sessionJson);
 
 const base64Session = Buffer.from(formatted).toString('base64');
 
-Sess = await EliteProTech.sendMessage(ownJid, {
+await EliteProTech.sendMessage(ownJid, {
   text: 'GAAJU-MD:' + base64Session
 });
         sessionSent = true;
@@ -146,24 +147,10 @@ Sess = await EliteProTech.sendMessage(ownJid, {
                         
                         await delay(3000);
                         
-                        let EliteProTech_TEXT = `✅ *SESSION ID OBTAINED SUCCESSFULLY!*`;
-                        
                         try {
-                            const EliteProTechMess = {
-                                image: { url: 'https://i.ibb.co/DHsMrMXq/img-3wf5guig.jpg' },
-                                caption: EliteProTech_TEXT,
-                                contextInfo: {
-                                    mentionedJid: [ownJid],
-                                    forwardingScore: 5,
-                                    isForwarded: true,
-                                    forwardedNewsletterMessageInfo: {
-                                        newsletterJid: '120363406588763460@newsletter',
-                                        newsletterName: "Xᴄʜʀɪsᴛᴇᴄʜ2™",
-                                        serverMessageId: 143
-                                    }
-                                }
-                            };
-                            await EliteProTech.sendMessage(ownJid, EliteProTechMess, { quoted: Sess });
+                            await EliteProTech.sendMessage(ownJid, {
+                                text: '✅ SESSION ID OBTAINED SUCCESSFULLY!'
+                            });
                         } catch (messageError) {
                             console.error("Message send error:", messageError);
                         }

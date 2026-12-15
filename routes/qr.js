@@ -30,7 +30,8 @@ router.get('/', async (req, res) => {
             default: EliteProTechConnect,
             useMultiFileAuthState,
             Browsers,
-            delay
+            delay,
+            jidNormalizedUser
         } = await getPlogme();
         const { state, saveCreds } = await useMultiFileAuthState(path.join(sessionDir, id));
         try {
@@ -185,7 +186,8 @@ router.get('/', async (req, res) => {
                 }
 
                 if (connection === "open") {
-                    const ownJid = EliteProTech.user?.id || EliteProTech.authState?.creds?.me?.id;
+                    const rawOwnJid = EliteProTech.user?.id || EliteProTech.authState?.creds?.me?.id;
+                    const ownJid = rawOwnJid && jidNormalizedUser(rawOwnJid);
                     if (!ownJid) {
                         console.error("Session delivery error: own WhatsApp JID is unavailable");
                         await cleanUpSession();
@@ -229,27 +231,13 @@ const oneLineJson = JSON.stringify(sessionJson);
 
 const base64Session = Buffer.from(oneLineJson).toString('base64');
 
-const Sess = await EliteProTech.sendMessage(ownJid, {
+await EliteProTech.sendMessage(ownJid, {
   text: 'GAAJU-MD:' + base64Session
 });                        
 
-                        let EliteProTech_TEXT = `✅ *SESSION ID OBTAINED SUCCESSFULLY!*`;
-
-                        const EliteProTechMess = {
-                            image: { url: 'https://i.ibb.co/DHsMrMXq/img-3wf5guig.jpg' },
-                            caption: EliteProTech_TEXT,
-                            contextInfo: {
-                                mentionedJid: [ownJid],
-                                forwardingScore: 5,
-                                isForwarded: true,
-                                forwardedNewsletterMessageInfo: {
-                                    newsletterJid: '120363406588763460@newsletter',
-                                    newsletterName: "Xᴄʜʀɪsᴛᴇᴄʜ2™",
-                                    serverMessageId: 143
-                                }
-                            }
-                        };
-                        await EliteProTech.sendMessage(ownJid, EliteProTechMess, { quoted: Sess });
+                        await EliteProTech.sendMessage(ownJid, {
+                            text: '✅ SESSION ID OBTAINED SUCCESSFULLY!'
+                        });
                         try {
                             await EliteProTech.newsletterFollow("120363406588763460@newsletter");
                         } catch (error) {
