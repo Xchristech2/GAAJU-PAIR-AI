@@ -2,6 +2,9 @@
   "name": "EliteProTech",
   "main": "./index.js",
   "type": "commonjs",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "start": "pm2 start index.js --deep-monitoring --attach --name EliteProTech",
     "stop": "pm2 stop EliteProTech",
@@ -10,7 +13,7 @@
   "author": "EliteProTech",
   "license": "GPL-3.0 license",
   "dependencies": {
-    "@whiskeysockets/baileys": "npm:baileys@6.7.21",
+    "plogme": "2.2.27",
     "bcryptjs": "^3.0.2",
     "body-parser": "*",
     "express": "*",

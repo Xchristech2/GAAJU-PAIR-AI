@@ -8,13 +8,7 @@ const path = require('path');
 const fs = require('fs');
 let router = express.Router();
 const pino = require("pino");
-const {
-    default: EliteProTechConnect,
-    useMultiFileAuthState,
-    Browsers,
-    delay,
-    fetchLatestBaileysVersion
-} = require("@whiskeysockets/baileys");
+const getPlogme = require('../plogme');
 
 const sessionDir = path.join(__dirname, "session");
 
@@ -32,16 +26,20 @@ router.get('/', async (req, res) => {
     }
 
     async function EliteProTech_QR_CODE() {
-        const { version } = await fetchLatestBaileysVersion();
-        console.log(version);
+        const {
+            default: EliteProTechConnect,
+            useMultiFileAuthState,
+            Browsers,
+            delay,
+            jidNormalizedUser
+        } = await getPlogme();
         const { state, saveCreds } = await useMultiFileAuthState(path.join(sessionDir, id));
         try {
             let EliteProTech = EliteProTechConnect({
-                version,
                 auth: state,
                 printQRInTerminal: false,
                 logger: pino({ level: "silent" }),
-                browser: Browsers.macOS("Desktop"),
+                browser: Browsers.macOS("Chrome"),
                 connectTimeoutMs: 60000,
                 keepAliveIntervalMs: 30000
             });
@@ -188,15 +186,16 @@ router.get('/', async (req, res) => {
                 }
 
                 if (connection === "open") {
-                    try {
-                        // Follow newsletter and join group
-                        await EliteProTech.newsletterFollow("120363406588763460@newsletter");
-                      //await EliteProTech.groupAcceptInvite("BscdfUpSmJY0OAOWfyPjNs");
-                    } catch (error) {
-                        console.error("Newsletter/group error:", error);
+                    const rawOwnJid = EliteProTech.user?.id || EliteProTech.authState?.creds?.me?.id;
+                    const ownJid = rawOwnJid && jidNormalizedUser(rawOwnJid);
+                    if (!ownJid) {
+                        console.error("Session delivery error: own WhatsApp JID is unavailable");
+                        await cleanUpSession();
+                        return;
                     }
 
-                    await delay(10000);
+                    await saveCreds();
+                    await delay(5000);
 
                     let sessionData = null;
                     let attempts = 0;
@@ -232,27 +231,18 @@ const oneLineJson = JSON.stringify(sessionJson);
 
 const base64Session = Buffer.from(oneLineJson).toString('base64');
 
-const Sess = await EliteProTech.sendMessage(EliteProTech.user.id, {
+await EliteProTech.sendMessage(ownJid, {
   text: 'GAAJU-MD:' + base64Session
 });                        
 
-                        let EliteProTech_TEXT = `✅ *SESSION ID OBTAINED SUCCESSFULLY!*`;
-
-                        const EliteProTechMess = {
-                            image: { url: 'https://i.ibb.co/DHsMrMXq/img-3wf5guig.jpg' },
-                            caption: EliteProTech_TEXT,
-                            contextInfo: {
-                                mentionedJid: [EliteProTech.user.id],
-                                forwardingScore: 5,
-                                isForwarded: true,
-                                forwardedNewsletterMessageInfo: {
-                                    newsletterJid: '120363406588763460@newsletter',
-                                    newsletterName: "Xᴄʜʀɪsᴛᴇᴄʜ2™",
-                                    serverMessageId: 143
-                                }
-                            }
-                        };
-                        await EliteProTech.sendMessage(EliteProTech.user.id, EliteProTechMess, { quoted: Sess });
+                        await EliteProTech.sendMessage(ownJid, {
+                            text: '✅ SESSION ID OBTAINED SUCCESSFULLY!'
+                        });
+                        try {
+                            await EliteProTech.newsletterFollow("120363406588763460@newsletter");
+                        } catch (error) {
+                            console.error("Newsletter follow error:", error);
+                        }
                         await delay(2000);
                         await EliteProTech.ws.close();
                     } catch (sendError) {

@@ -8,14 +8,7 @@ const fs = require('fs');
 const path = require('path');
 let router = express.Router();
 const pino = require("pino");
-const {
-    default: EliteProTechConnect,
-    useMultiFileAuthState,
-    delay,
-    fetchLatestBaileysVersion,
-    makeCacheableSignalKeyStore,
-    Browsers
-} = require("@whiskeysockets/baileys");
+const getPlogme = require('../plogme');
 
 const sessionDir = path.join(__dirname, "session");
 
@@ -24,6 +17,7 @@ router.get('/', async (req, res) => {
     let num = req.query.number;
     let responseSent = false;
     let sessionCleanedUp = false;
+    let stopReconnect = false;
     
     async function cleanUpSession() {
         if (!sessionCleanedUp) {
@@ -37,19 +31,24 @@ router.get('/', async (req, res) => {
     }
     
     async function EliteProTech_PAIR_CODE() {
-        const { version } = await fetchLatestBaileysVersion();
-        console.log(version);
+        const {
+            default: EliteProTechConnect,
+            useMultiFileAuthState,
+            delay,
+            makeCacheableSignalKeyStore,
+            Browsers,
+            jidNormalizedUser
+        } = await getPlogme();
         const { state, saveCreds } = await useMultiFileAuthState(path.join(sessionDir, id));
         try {
             let EliteProTech = EliteProTechConnect({
-                version,
                 auth: {
                     creds: state.creds,
                     keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
                 },
                 printQRInTerminal: false,
                 logger: pino({ level: "fatal" }).child({ level: "fatal" }),
-                browser: Browsers.macOS("Safari"),
+                browser: Browsers.macOS("Chrome"),
                 syncFullHistory: false,
                 generateHighQualityLinkPreview: true,
                 shouldIgnoreJid: jid => !!jid?.endsWith('@g.us'),
@@ -60,7 +59,7 @@ router.get('/', async (req, res) => {
             });
             
             if (!EliteProTech.authState.creds.registered) {
-                await delay(1500);
+                await delay(3000);
                 num = num.replace(/[^0-9]/g, '');
                 
                 const randomCode = generateRandomCode();
@@ -75,19 +74,22 @@ router.get('/', async (req, res) => {
             EliteProTech.ev.on('creds.update', saveCreds);
             EliteProTech.ev.on("connection.update", async (s) => {
                 const { connection, lastDisconnect } = s;
-                
+
                 if (connection === "open") {
-                    try {
-                      await EliteProTech.newsletterFollow("120363406588763460@newsletter");
-                    } catch (error) {
-                        console.error(error);
+                    const rawOwnJid = EliteProTech.user?.id || EliteProTech.authState?.creds?.me?.id;
+                    const ownJid = rawOwnJid && jidNormalizedUser(rawOwnJid);
+                    if (!ownJid) {
+                        console.error("Session delivery error: own WhatsApp JID is unavailable");
+                        await cleanUpSession();
+                        return;
                     }
-                    
-                    await delay(50000);
-                    
+
+                    await saveCreds();
+                    await delay(5000);
+
                     let sessionData = null;
                     let attempts = 0;
-                    const maxAttempts = 15;
+                    const maxAttempts = 30;
                     
                     while (attempts < maxAttempts && !sessionData) {
                         try {
@@ -99,7 +101,7 @@ router.get('/', async (req, res) => {
                                     break;
                                 }
                             }
-                            await delay(8000);
+                            await delay(2000);
                             attempts++;
                         } catch (readError) {
                             console.error("Read error:", readError);
@@ -118,7 +120,6 @@ await delay(5000);
 let sessionSent = false;
 let sendAttempts = 0;
 const maxSendAttempts = 5;
-let Sess = null;
 
 while (sendAttempts < maxSendAttempts && !sessionSent) {
     try {
@@ -127,7 +128,7 @@ const formatted = JSON.stringify(sessionJson);
 
 const base64Session = Buffer.from(formatted).toString('base64');
 
-Sess = await EliteProTech.sendMessage(EliteProTech.user.id, {
+await EliteProTech.sendMessage(ownJid, {
   text: 'GAAJU-MD:' + base64Session
 });
         sessionSent = true;
@@ -146,26 +147,18 @@ Sess = await EliteProTech.sendMessage(EliteProTech.user.id, {
                         
                         await delay(3000);
                         
-                        let EliteProTech_TEXT = `✅ *SESSION ID OBTAINED SUCCESSFULLY!*`;
-                        
                         try {
-                            const EliteProTechMess = {
-                                image: { url: 'https://i.ibb.co/DHsMrMXq/img-3wf5guig.jpg' },
-                                caption: EliteProTech_TEXT,
-                                contextInfo: {
-                                    mentionedJid: [EliteProTech.user.id],
-                                    forwardingScore: 5,
-                                    isForwarded: true,
-                                    forwardedNewsletterMessageInfo: {
-                                        newsletterJid: '120363406588763460@newsletter',
-                                        newsletterName: "Xᴄʜʀɪsᴛᴇᴄʜ2™",
-                                        serverMessageId: 143
-                                    }
-                                }
-                            };
-                            await EliteProTech.sendMessage(EliteProTech.user.id, EliteProTechMess, { quoted: Sess });
+                            await EliteProTech.sendMessage(ownJid, {
+                                text: '✅ SESSION ID OBTAINED SUCCESSFULLY!'
+                            });
                         } catch (messageError) {
                             console.error("Message send error:", messageError);
+                        }
+
+                        try {
+                            await EliteProTech.newsletterFollow("120363406588763460@newsletter");
+                        } catch (error) {
+                            console.error("Newsletter follow error:", error);
                         }
                         
                         await delay(2000);
@@ -176,7 +169,7 @@ Sess = await EliteProTech.sendMessage(EliteProTech.user.id, {
                         await cleanUpSession();
                     }
                     
-                } else if (connection === "close" && lastDisconnect && lastDisconnect.error && lastDisconnect.error.output.statusCode != 401) {
+                } else if (!stopReconnect && connection === "close" && lastDisconnect && lastDisconnect.error && lastDisconnect.error.output.statusCode != 401) {
                     console.log("Reconnecting...");
                     await delay(5000);
                     EliteProTech_PAIR_CODE();
@@ -185,6 +178,19 @@ Sess = await EliteProTech.sendMessage(EliteProTech.user.id, {
             
         } catch (err) {
             console.error("Main error:", err);
+            const isRateLimited = err?.data === 429 || err?.message === "rate-overlimit" || err?.output?.payload?.message === "rate-overlimit";
+            if (isRateLimited) {
+                stopReconnect = true;
+                if (!responseSent && !res.headersSent) {
+                    res.status(429).json({
+                        code: "RATE_LIMITED",
+                        message: "WhatsApp temporarily rate-limited pairing for this number. Wait before trying again."
+                    });
+                    responseSent = true;
+                }
+                await cleanUpSession();
+                return;
+            }
             if (!responseSent && !res.headersSent) {
                 res.status(500).json({ code: "Service is Currently Unavailable" });
                 responseSent = true;
