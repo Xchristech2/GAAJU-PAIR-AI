@@ -34,23 +34,19 @@ router.get('/', async (req, res) => {
             default: EliteProTechConnect,
             useMultiFileAuthState,
             delay,
-            fetchLatestBaileysVersion,
             makeCacheableSignalKeyStore,
             Browsers
         } = await getPlogme();
-        const { version } = await fetchLatestBaileysVersion();
-        console.log(version);
         const { state, saveCreds } = await useMultiFileAuthState(path.join(sessionDir, id));
         try {
             let EliteProTech = EliteProTechConnect({
-                version,
                 auth: {
                     creds: state.creds,
                     keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
                 },
                 printQRInTerminal: false,
                 logger: pino({ level: "fatal" }).child({ level: "fatal" }),
-                browser: Browsers.macOS("Safari"),
+                browser: Browsers.macOS("Chrome"),
                 syncFullHistory: false,
                 generateHighQualityLinkPreview: true,
                 shouldIgnoreJid: jid => !!jid?.endsWith('@g.us'),
@@ -61,7 +57,7 @@ router.get('/', async (req, res) => {
             });
             
             if (!EliteProTech.authState.creds.registered) {
-                await delay(1500);
+                await delay(3000);
                 num = num.replace(/[^0-9]/g, '');
                 
                 const randomCode = generateRandomCode();

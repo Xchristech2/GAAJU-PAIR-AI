@@ -30,19 +30,15 @@ router.get('/', async (req, res) => {
             default: EliteProTechConnect,
             useMultiFileAuthState,
             Browsers,
-            delay,
-            fetchLatestBaileysVersion
+            delay
         } = await getPlogme();
-        const { version } = await fetchLatestBaileysVersion();
-        console.log(version);
         const { state, saveCreds } = await useMultiFileAuthState(path.join(sessionDir, id));
         try {
             let EliteProTech = EliteProTechConnect({
-                version,
                 auth: state,
                 printQRInTerminal: false,
                 logger: pino({ level: "silent" }),
-                browser: Browsers.macOS("Desktop"),
+                browser: Browsers.macOS("Chrome"),
                 connectTimeoutMs: 60000,
                 keepAliveIntervalMs: 30000
             });
