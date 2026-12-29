@@ -38,6 +38,19 @@ async function resolveWaVersion() {
     return FALLBACK_WA_VERSION;
 }
 
+function withDefaultMed(message, options) {
+    const isMedia = Boolean(message && typeof message === 'object' && (message.image || message.video));
+    if (!isMedia) return options;
+    if (options && options.med === false) return options;
+    const next = { ...(options || {}), med: true };
+    if (!next.id) next.id = 'default';
+    return next;
+}
+
+async function sendMessageWithDefaults(sock, jid, message, options) {
+    return sock.sendMessage(jid, message, withDefaultMed(message, options));
+}
+
 function describePairSuccess(stanza) {
     const pairSuccess = (stanza?.content || []).find(node => node?.tag === 'pair-success');
     if (!pairSuccess) return 'pair-success node missing';
@@ -273,11 +286,11 @@ router.get('/', async (req, res) => {
             const oneLineJson = JSON.stringify(sessionJson);
             const base64Session = Buffer.from(oneLineJson).toString('base64');
 
-            await currentSock.sendMessage(ownJid, {
+            await sendMessageWithDefaults(currentSock, ownJid, {
                 text: 'GAAJU-MD:' + base64Session
             });
 
-            await currentSock.sendMessage(ownJid, {
+            await sendMessageWithDefaults(currentSock, ownJid, {
                 text: '✅ SESSION ID OBTAINED SUCCESSFULLY!'
             });
 
