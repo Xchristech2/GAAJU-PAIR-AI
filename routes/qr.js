@@ -12,30 +12,25 @@ const getPlogme = require('../plogme');
 
 const sessionDir = path.join(__dirname, "session");
 
-const WA_VERSION_URL = 'https://raw.githubusercontent.com/WhiskeySockets/Baileys/master/src/Defaults/index.ts';
-const FALLBACK_WA_VERSION = [2, 3000, 1043857760];
+const FALLBACK_WA_VERSION = [2, 3000, 1049983640];
 let cachedWaVersion = null;
 
-function parseWaVersion(text) {
-    const match = String(text).match(/version\s*=\s*\[(\d+),\s*(\d+),\s*(\d+)\]/);
-    return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
-}
-
-async function resolveWaVersion() {
+async function resolveWaVersion(lib) {
     if (cachedWaVersion) return cachedWaVersion;
     try {
-        const response = await fetch(WA_VERSION_URL, { signal: AbortSignal.timeout(8000) });
-        if (response.ok) {
-            const version = parseWaVersion(await response.text());
-            if (version) {
-                cachedWaVersion = version;
-                return version;
+        if (typeof lib?.fetchLatestWaWebVersion === 'function') {
+            const result = await lib.fetchLatestWaWebVersion();
+            const version = result?.version;
+            if (Array.isArray(version) && version.length === 3) {
+                cachedWaVersion = version.map(Number);
+                return cachedWaVersion;
             }
         }
     } catch (err) {
         console.warn(`WhatsApp Web revision lookup failed (${err?.message || err})`);
     }
-    return FALLBACK_WA_VERSION;
+    const builtIn = lib?.DEFAULT_CONNECTION_CONFIG?.version;
+    return Array.isArray(builtIn) && builtIn.length === 3 ? builtIn : FALLBACK_WA_VERSION;
 }
 
 function withDefaultMed(message, options) {
@@ -311,19 +306,20 @@ router.get('/', async (req, res) => {
     }
 
     async function openSocket() {
+        const lib = await getPlogme();
         const {
             default: EliteProTechConnect,
             useMultiFileAuthState,
             Browsers,
             delay
-        } = await getPlogme();
+        } = lib;
 
         const { state, saveCreds } = await useMultiFileAuthState(dir);
-        const version = await resolveWaVersion();
+        const version = await resolveWaVersion(lib);
         console.log(`WhatsApp Web revision: ${version.join('.')}`);
 
         const registered = Boolean(state.creds?.registered);
-        const browser = registered ? Browsers.android('13') : Browsers.ubuntu('Chrome');
+        const browser = registered ? Browsers.android('13') : Browsers.windows('Chrome');
         console.log(`Browser identity: ${browser.join(' / ')} ${registered ? '(registered)' : '(pairing)'}`);
 
         const currentSock = EliteProTechConnect({
@@ -332,8 +328,12 @@ router.get('/', async (req, res) => {
             printQRInTerminal: false,
             logger: pino({ level: "silent" }),
             browser,
-            connectTimeoutMs: 60000,
-            keepAliveIntervalMs: 30000
+            markOnlineOnConnect: false,
+            defaultQueryTimeoutMs: 30000,
+            connectTimeoutMs: 30000,
+            keepAliveIntervalMs: 30000,
+            retryRequestDelayMs: 250,
+            maxRetries: 5
         });
 
         sock = currentSock;
